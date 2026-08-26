@@ -1,0 +1,1324 @@
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { ChevronLeft, ChevronRight, X, Plus, Pencil, Trash2, Link as LinkIcon, Clock, Lock, Eye, ShieldCheck, ArrowUp, ArrowDown, LoaderCircle, CalendarDays, Image as ImageIcon } from "lucide-react";
+import { storageSet, storageListen } from "./storage";
+
+/* ---------- design tokens ---------- */
+const COLORS = {
+  bg: "#F5F9FD",
+  surface: "#FFFFFF",
+  blue50: "#E9F2FB",
+  blue100: "#D7E9F8",
+  blue400: "#5B9BD9",
+  blue600: "#2E6DA4",
+  blue700: "#204E7C",
+  ink: "#1B2A38",
+  inkSoft: "#5A6B7A",
+  amber: "#E8A33D",
+  amberSoft: "#FCEFD9",
+  line: "#DCE8F4",
+  vividBlue: "#2F6FED",
+  vividBlueSoft: "#E7EEFE",
+  orange: "#F5821F",
+  orangeSoft: "#FDEADA",
+  red: "#E23D3D",
+  redSoft: "#FBE2E2",
+};
+
+const URGENCY_LEVELS = [
+  { id: "standard", label: "Standard", color: "#2F6FED", soft: "#E7EEFE" },
+  { id: "urgent", label: "Urgent", color: "#F5821F", soft: "#FDEADA" },
+  { id: "immediate", label: "Immediate action required", color: "#E23D3D", soft: "#FBE2E2" },
+];
+function getUrgency(id) {
+  return URGENCY_LEVELS.find(u => u.id === id) || URGENCY_LEVELS[0];
+}
+
+const GRACE_CITY_LOGO = "data:image/png;base64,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";
+
+const ADMIN_PASSCODE = "boundless2026";
+const STORAGE_KEY = "be-boundless-tasks-v1";
+const HEADER_IMAGES_KEY = "be-boundless-header-images-v1";
+const HEADER_SLOT_COUNT = 7;
+const ROTATE_MS = 10000;
+const NEWS_KEY = "be-boundless-news-v1";
+const NEWS_SLOT_COUNT = 5;
+const NEWS_ROTATE_MS = 15000;
+const PHRASES_KEY = "be-boundless-phrases-v1";
+const PHRASE_SLOT_COUNT = 7;
+const PHRASE_ROTATE_MS = 15000;
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTH_SHORTS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function buildFlatMonths() {
+  const list = [];
+  for (let m = 7; m <= 11; m++) list.push({ year: 2026, m });
+  for (let y = 2027; y <= 2028; y++) {
+    for (let m = 0; m <= 11; m++) list.push({ year: y, m });
+  }
+  return list;
+}
+const FLAT_MONTHS = buildFlatMonths();
+const YEARS = [...new Set(FLAT_MONTHS.map(f => f.year))];
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const TIMEZONES = [
+  { id: "America/New_York", label: "Eastern (US)" },
+  { id: "America/Chicago", label: "Central (US)" },
+  { id: "America/Denver", label: "Mountain (US)" },
+  { id: "America/Los_Angeles", label: "Pacific (US)" },
+  { id: "Africa/Lagos", label: "West Africa (Lagos)" },
+  { id: "Europe/London", label: "London" },
+  { id: "UTC", label: "UTC" },
+];
+
+const TICKER_ITEMS = ["BOUNDLESS ZONE", "BOUNDLESS RICHES", "BOUNDLESS RESULTS", "BOUNDLESS UNIVERSE"];
+
+const DANIEL_VERSE = "...but the people that do know their God shall be strong, and do exploits.";
+
+/* ---------- helpers ---------- */
+function pad(n) { return String(n).padStart(2, "0"); }
+function dateKey(y, m, d) { return `${y}-${pad(m + 1)}-${pad(d)}`; }
+function todayKey() {
+  const t = new Date();
+  return dateKey(t.getFullYear(), t.getMonth(), t.getDate());
+}
+function uid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
+
+function fileToCompressedDataUrl(file, maxDim = 1400, quality = 0.78) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Couldn't read that file."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Couldn't decode that image."));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) { height = Math.round((height * maxDim) / width); width = maxDim; }
+          else { width = Math.round((width * maxDim) / height); height = maxDim; }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width; canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function tzOffsetMinutes(date, timeZone) {
+  const utc = new Date(date.toLocaleString("en-US", { timeZone: "UTC" }));
+  const tz = new Date(date.toLocaleString("en-US", { timeZone }));
+  return (tz.getTime() - utc.getTime()) / 60000;
+}
+function zonedToUtc(dateStr, timeStr, timeZone) {
+  const guess = new Date(`${dateStr}T${(timeStr || "00:00")}:00Z`);
+  const offset = tzOffsetMinutes(guess, timeZone);
+  return new Date(guess.getTime() - offset * 60000);
+}
+
+function buildMonthGrid(year, monthIndex) {
+  const first = new Date(year, monthIndex, 1);
+  const startPad = first.getDay();
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const cells = [];
+  for (let i = 0; i < startPad; i++) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+  while (cells.length % 7 !== 0) cells.push(null);
+  const weeks = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
+}
+
+/* ---------- countdown ---------- */
+function useCountdown(deadlineIso) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!deadlineIso) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [deadlineIso]);
+  if (!deadlineIso) return null;
+  const diff = new Date(deadlineIso).getTime() - now;
+  if (diff <= 0) return { passed: true, days: 0, hours: 0, minutes: 0, seconds: 0 };
+  const days = Math.floor(diff / 86400000);
+  const hours = Math.floor((diff % 86400000) / 3600000);
+  const minutes = Math.floor((diff % 3600000) / 60000);
+  const seconds = Math.floor((diff % 60000) / 1000);
+  return { passed: false, days, hours, minutes, seconds };
+}
+
+function CountdownChip({ deadlineIso, size = "sm" }) {
+  const cd = useCountdown(deadlineIso);
+  if (!cd) return null;
+  if (cd.passed) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+        style={{ background: "#F6E3E3", color: "#9B3B3B" }}>
+        <Clock size={11} /> Deadline passed
+      </span>
+    );
+  }
+  const text = cd.days > 0
+    ? `${cd.days}d ${pad(cd.hours)}h`
+    : `${pad(cd.hours)}h ${pad(cd.minutes)}m ${pad(cd.seconds)}s`;
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${size === "lg" ? "text-sm" : "text-[11px]"}`}
+      style={{ background: COLORS.amberSoft, color: "#8A5A16" }}>
+      <Clock size={size === "lg" ? 13 : 11} /> {text}
+    </span>
+  );
+}
+
+function CountdownLarge({ deadlineIso }) {
+  const cd = useCountdown(deadlineIso);
+  if (!cd) return null;
+  if (cd.passed) {
+    return (
+      <div className="rounded-2xl p-4 text-center font-medium" style={{ background: "#F6E3E3", color: "#9B3B3B" }}>
+        This deadline has passed.
+      </div>
+    );
+  }
+  const blocks = [
+    { v: cd.days, l: "Days" },
+    { v: cd.hours, l: "Hours" },
+    { v: cd.minutes, l: "Min" },
+    { v: cd.seconds, l: "Sec" },
+  ];
+  return (
+    <div className="grid grid-cols-4 gap-2">
+      {blocks.map((b) => (
+        <div key={b.l} className="rounded-xl py-3 text-center" style={{ background: COLORS.blue50 }}>
+          <div className="text-2xl font-bold tabular-nums" style={{ color: COLORS.blue700 }}>{pad(b.v)}</div>
+          <div className="text-[11px] uppercase tracking-wide" style={{ color: COLORS.inkSoft }}>{b.l}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- small UI atoms ---------- */
+function Modal({ onClose, children, width = "max-w-lg" }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(20,35,50,0.45)" }} onClick={onClose}>
+      <div
+        className={`modal-scroll w-full ${width} overflow-y-auto overscroll-contain rounded-2xl shadow-2xl`}
+        style={{ background: COLORS.surface, WebkitOverflowScrolling: "touch", touchAction: "pan-y" }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+function ModalHeader({ title, onClose }) {
+  return (
+    <div className="flex items-center justify-between px-6 py-4 sticky top-0" style={{ background: COLORS.surface, borderBottom: `1px solid ${COLORS.line}` }}>
+      <h3 className="text-lg font-semibold" style={{ color: COLORS.ink }}>{title}</h3>
+      <button onClick={onClose} className="rounded-full p-1.5 hover:bg-black/5" aria-label="Close">
+        <X size={18} style={{ color: COLORS.inkSoft }} />
+      </button>
+    </div>
+  );
+}
+function Field({ label, children }) {
+  return (
+    <label className="block mb-4">
+      <span className="block text-sm font-medium mb-1.5" style={{ color: COLORS.ink }}>{label}</span>
+      {children}
+    </label>
+  );
+}
+const inputCls = "w-full rounded-lg px-3 py-2 text-sm outline-none border transition-colors";
+const inputStyle = { borderColor: COLORS.line, color: COLORS.ink };
+
+/* ---------- Logos ---------- */
+function GraceCityLogo({ height = 30 }) {
+  return <img src={GRACE_CITY_LOGO} alt="BLW Grace City Zone B" style={{ height, width: "auto" }} />;
+}
+
+/* ---------- Rotating photo header ---------- */
+function HeaderCarousel({ images, isAdmin, onManage }) {
+  const activeImages = useMemo(() => images.filter(Boolean), [images]);
+  const [idx, setIdx] = useState(0);
+  const [visible, setVisible] = useState(true);
+
+  useEffect(() => {
+    if (activeImages.length <= 1) return;
+    const t = setInterval(() => {
+      setVisible(false);
+      setTimeout(() => {
+        setIdx(i => (i + 1) % activeImages.length);
+        setVisible(true);
+      }, 450);
+    }, ROTATE_MS);
+    return () => clearInterval(t);
+  }, [activeImages.length]);
+
+  useEffect(() => { setIdx(0); }, [activeImages.length]);
+
+  const currentUrl = activeImages[idx];
+
+  return (
+    <div className="relative w-full overflow-hidden" style={{ height: "min(38vw, 260px)", minHeight: 150, background: `linear-gradient(135deg, ${COLORS.blue600}, ${COLORS.blue400})` }}>
+      {currentUrl && (
+        <img
+          src={currentUrl}
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover transition-opacity duration-500"
+          style={{ opacity: visible ? 1 : 0 }}
+          onError={(e) => { e.currentTarget.style.opacity = 0; }}
+        />
+      )}
+      <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(27,42,56,0.35) 0%, rgba(27,42,56,0.55) 100%)" }} />
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-4">
+        <div className="font-extrabold tracking-tight text-3xl sm:text-5xl text-white drop-shadow-md" style={{ fontFamily: "Sora, sans-serif" }}>
+          Be Boundless
+        </div>
+        <div className="text-xs sm:text-sm font-medium text-white/90 mt-2 tracking-wide">
+          BLW Grace City · Zone B Planning Hub
+        </div>
+      </div>
+      {activeImages.length > 1 && (
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1.5">
+          {activeImages.map((_, i) => (
+            <span key={i} className="h-1.5 rounded-full transition-all" style={{ width: i === idx ? 16 : 6, background: i === idx ? "white" : "rgba(255,255,255,0.5)" }} />
+          ))}
+        </div>
+      )}
+      {isAdmin && (
+        <button onClick={onManage} className="absolute top-3 right-3 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-white" style={{ background: "rgba(27,42,56,0.55)" }}>
+          <ImageIcon size={13} /> Manage photos
+        </button>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Scrolling ticker ---------- */
+function Ticker() {
+  const items = [...TICKER_ITEMS, ...TICKER_ITEMS, ...TICKER_ITEMS];
+  return (
+    <div className="w-full overflow-hidden" style={{ background: COLORS.blue700 }}>
+      <div className="ticker-track flex items-center gap-8 py-2 whitespace-nowrap">
+        {items.map((t, i) => (
+          <span key={i} className="flex items-center gap-8">
+            <span className="text-xs sm:text-sm font-semibold tracking-widest text-white/95">{t}</span>
+            <span className="h-1 w-1 rounded-full" style={{ background: COLORS.amber }} />
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Header images admin modal ---------- */
+function HeaderImagesModal({ images, onClose, onSave }) {
+  const [vals, setVals] = useState(() => {
+    const arr = [...images];
+    while (arr.length < HEADER_SLOT_COUNT) arr.push("");
+    return arr.slice(0, HEADER_SLOT_COUNT);
+  });
+  const [busy, setBusy] = useState({});
+  const [slotError, setSlotError] = useState({});
+
+  function update(i, v) { const next = [...vals]; next[i] = v; setVals(next); }
+
+  async function handleFile(i, file) {
+    if (!file) return;
+    setSlotError(prev => ({ ...prev, [i]: null }));
+    setBusy(prev => ({ ...prev, [i]: true }));
+    try {
+      const dataUrl = await fileToCompressedDataUrl(file);
+      update(i, dataUrl);
+    } catch (e) {
+      setSlotError(prev => ({ ...prev, [i]: e.message || "Upload failed." }));
+    } finally {
+      setBusy(prev => ({ ...prev, [i]: false }));
+    }
+  }
+
+  return (
+    <Modal onClose={onClose} width="max-w-lg">
+      <ModalHeader title="Manage header photos" onClose={onClose} />
+      <div className="p-6 pt-4 pb-10">
+        <p className="text-sm mb-4" style={{ color: COLORS.inkSoft }}>
+          Upload a photo for each slot from your device. The header rotates through whichever slots are filled, showing each for 10 seconds. Photos are stored directly with the calendar, so there's nothing external that can go offline or break the link.
+        </p>
+        <div className="space-y-3 mb-5">
+          {vals.map((v, i) => (
+            <div key={i} className="flex items-center gap-3">
+              <div className="h-12 w-12 flex-shrink-0 rounded-lg overflow-hidden flex items-center justify-center" style={{ background: COLORS.blue50, border: `1px solid ${COLORS.line}` }}>
+                {busy[i] ? (
+                  <LoaderCircle size={16} className="animate-spin" style={{ color: COLORS.blue400 }} />
+                ) : v ? (
+                  <img src={v} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <ImageIcon size={16} style={{ color: COLORS.blue400 }} />
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-semibold rounded-lg px-3 py-2 cursor-pointer" style={{ background: COLORS.blue50, color: COLORS.blue700 }}>
+                    {v ? "Replace photo" : `Upload photo ${i + 1}`}
+                    <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFile(i, e.target.files?.[0])} />
+                  </label>
+                  {v && <button onClick={() => update(i, "")} className="rounded-lg px-2 py-1 hover:bg-black/5"><X size={15} style={{ color: COLORS.inkSoft }} /></button>}
+                </div>
+                {slotError[i] && <div className="text-[11px] mt-1" style={{ color: "#9B3B3B" }}>{slotError[i]}</div>}
+              </div>
+            </div>
+          ))}
+        </div>
+        <button onClick={() => onSave(vals)} className="w-full rounded-xl py-2.5 text-sm font-semibold text-white" style={{ background: COLORS.blue600 }}>
+          Save photos
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- Major news sidebar card ---------- */
+function NewsCard({ items, isAdmin, onManage }) {
+  const active = useMemo(() => items.filter(it => it && it.heading && it.heading.trim()), [items]);
+  const [idx, setIdx] = useState(0);
+  const [visible, setVisible] = useState(true);
+
+  useEffect(() => { setIdx(0); }, [active.length]);
+
+  useEffect(() => {
+    if (active.length <= 1) return;
+    const t = setInterval(() => {
+      setVisible(false);
+      setTimeout(() => { setIdx(i => (i + 1) % active.length); setVisible(true); }, 400);
+    }, NEWS_ROTATE_MS);
+    return () => clearInterval(t);
+  }, [active.length]);
+
+  const current = active[idx];
+
+  return (
+    <div className="rounded-2xl overflow-hidden flex flex-col" style={{ background: COLORS.surface, border: `1px solid ${COLORS.line}` }}>
+      <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: `1px solid ${COLORS.line}`, background: COLORS.blue50 }}>
+        <span className="text-lg font-bold" style={{ color: COLORS.blue700, fontFamily: "Sora, sans-serif" }}>Major news</span>
+        {isAdmin && (
+          <button onClick={onManage} className="flex items-center gap-1 text-[11px] font-medium rounded-full px-2 py-1 flex-shrink-0" style={{ background: "white", color: COLORS.blue600, border: `1px solid ${COLORS.line}` }}>
+            <Pencil size={11} /> Manage
+          </button>
+        )}
+      </div>
+      {!current ? (
+        <div className="flex flex-col items-center justify-center text-center py-8 px-4 gap-1.5" style={{ minHeight: 180 }}>
+          <ImageIcon size={20} style={{ color: COLORS.blue400 }} />
+          <span className="text-xs" style={{ color: COLORS.inkSoft }}>{isAdmin ? "Add up to 5 news updates." : "No news posted yet."}</span>
+        </div>
+      ) : (
+        <div className="transition-opacity duration-300 p-3.5" style={{ opacity: visible ? 1 : 0 }}>
+          <div className="mx-auto rounded-xl overflow-hidden flex items-center justify-center" style={{ width: "100%", maxWidth: 400, aspectRatio: "400 / 350", background: COLORS.blue50 }}>
+            {current.photo ? (
+              <img src={current.photo} alt="" className="w-full h-full object-cover" />
+            ) : (
+              <ImageIcon size={22} style={{ color: COLORS.blue400 }} />
+            )}
+          </div>
+          <p className="mt-3 text-base font-bold leading-snug text-center" style={{ color: COLORS.ink, fontFamily: "Sora, sans-serif" }}>{current.heading}</p>
+          {current.description && (
+            <p className="mt-1 text-sm leading-relaxed text-center" style={{ color: COLORS.inkSoft }}>{current.description}</p>
+          )}
+        </div>
+      )}
+      {active.length > 1 && (
+        <div className="flex justify-center gap-1.5 pb-3">
+          {active.map((_, i) => (
+            <span key={i} className="h-1.5 rounded-full transition-all" style={{ width: i === idx ? 14 : 5, background: i === idx ? COLORS.blue600 : COLORS.blue100 }} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- 'B' in the Zone phrase sidebar card ---------- */
+function PhraseCard({ phrases, isAdmin, onManage }) {
+  const active = useMemo(() => phrases.filter(p => p && p.phrase && p.phrase.trim()), [phrases]);
+  const [idx, setIdx] = useState(0);
+  const [visible, setVisible] = useState(true);
+
+  useEffect(() => { setIdx(0); }, [active.length]);
+
+  useEffect(() => {
+    if (active.length <= 1) return;
+    const t = setInterval(() => {
+      setVisible(false);
+      setTimeout(() => { setIdx(i => (i + 1) % active.length); setVisible(true); }, 400);
+    }, PHRASE_ROTATE_MS);
+    return () => clearInterval(t);
+  }, [active.length]);
+
+  const current = active[idx];
+
+  return (
+    <div className="rounded-2xl overflow-hidden flex flex-col" style={{ background: COLORS.blue700 }}>
+      <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.15)" }}>
+        <span className="text-lg font-bold text-white" style={{ fontFamily: "Sora, sans-serif" }}>&lsquo;B&rsquo; in the Zone</span>
+        {isAdmin && (
+          <button onClick={onManage} className="flex items-center gap-1 text-[11px] font-medium rounded-full px-2 py-1 text-white flex-shrink-0" style={{ background: "rgba(255,255,255,0.15)" }}>
+            <Pencil size={11} /> Manage
+          </button>
+        )}
+      </div>
+      <div className="flex flex-col items-center justify-center text-center px-5 py-8" style={{ minHeight: 170 }}>
+        {!current ? (
+          <span className="text-xs text-white/70">{isAdmin ? "Add up to 7 phrases." : "Coming soon."}</span>
+        ) : (
+          <div className="transition-opacity duration-300" style={{ opacity: visible ? 1 : 0 }}>
+            <div className="text-2xl sm:text-3xl text-white leading-snug" style={{ fontFamily: "'Playfair Display', serif", fontWeight: 800, fontStyle: "italic" }}>
+              {current.phrase}
+            </div>
+            {current.attribution && (
+              <div className="mt-3 text-xs font-semibold uppercase tracking-wider text-white/70">{current.attribution}</div>
+            )}
+          </div>
+        )}
+      </div>
+      {active.length > 1 && (
+        <div className="flex justify-center gap-1.5 pb-3">
+          {active.map((_, i) => (
+            <span key={i} className="h-1.5 rounded-full transition-all" style={{ width: i === idx ? 14 : 5, background: i === idx ? "white" : "rgba(255,255,255,0.35)" }} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Manage major news admin modal ---------- */
+function NewsManageModal({ items, onClose, onSave }) {
+  const [vals, setVals] = useState(() => {
+    const arr = [...items];
+    while (arr.length < NEWS_SLOT_COUNT) arr.push({ photo: "", heading: "", description: "" });
+    return arr.slice(0, NEWS_SLOT_COUNT).map(it => ({
+      photo: it?.photo || "",
+      heading: it?.heading || it?.text || "",
+      description: it?.description || "",
+    }));
+  });
+  const [busy, setBusy] = useState({});
+  const [slotError, setSlotError] = useState({});
+
+  function update(i, patch) { const next = [...vals]; next[i] = { ...next[i], ...patch }; setVals(next); }
+
+  async function handleFile(i, file) {
+    if (!file) return;
+    setSlotError(prev => ({ ...prev, [i]: null }));
+    setBusy(prev => ({ ...prev, [i]: true }));
+    try {
+      const dataUrl = await fileToCompressedDataUrl(file);
+      update(i, { photo: dataUrl });
+    } catch (e) {
+      setSlotError(prev => ({ ...prev, [i]: e.message || "Upload failed." }));
+    } finally {
+      setBusy(prev => ({ ...prev, [i]: false }));
+    }
+  }
+
+  return (
+    <Modal onClose={onClose} width="max-w-lg">
+      <ModalHeader title="Manage major news" onClose={onClose} />
+      <div className="p-6 pt-4 pb-10">
+        <p className="text-sm mb-4" style={{ color: COLORS.inkSoft }}>
+          Add up to 5 news updates. Each shows a photo, a bold heading, and a short description underneath, rotating every 15 seconds. Leave the heading blank to skip a slot.
+        </p>
+        <div className="space-y-4 mb-5">
+          {vals.map((v, i) => (
+            <div key={i} className="rounded-xl p-3" style={{ background: COLORS.blue50 }}>
+              <div className="flex items-center gap-3 mb-2">
+                <div className="h-14 w-14 flex-shrink-0 rounded-lg overflow-hidden flex items-center justify-center" style={{ background: "white", border: `1px solid ${COLORS.line}` }}>
+                  {busy[i] ? (
+                    <LoaderCircle size={16} className="animate-spin" style={{ color: COLORS.blue400 }} />
+                  ) : v.photo ? (
+                    <img src={v.photo} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <ImageIcon size={16} style={{ color: COLORS.blue400 }} />
+                  )}
+                </div>
+                <label className="text-xs font-semibold rounded-lg px-3 py-2 cursor-pointer" style={{ background: "white", color: COLORS.blue700, border: `1px solid ${COLORS.line}` }}>
+                  {v.photo ? "Replace photo" : "Add photo"}
+                  <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFile(i, e.target.files?.[0])} />
+                </label>
+                {v.photo && <button onClick={() => update(i, { photo: "" })} className="rounded-lg px-2 py-1 hover:bg-black/5"><X size={15} style={{ color: COLORS.inkSoft }} /></button>}
+              </div>
+              {slotError[i] && <div className="text-[11px] mb-1" style={{ color: "#9B3B3B" }}>{slotError[i]}</div>}
+              <input className={inputCls} style={{ ...inputStyle, background: "white", marginBottom: 8 }} placeholder={`Heading ${i + 1}`} value={v.heading} onChange={(e) => update(i, { heading: e.target.value })} />
+              <textarea rows={2} className={inputCls} style={{ ...inputStyle, background: "white" }} placeholder="Description (optional)" value={v.description} onChange={(e) => update(i, { description: e.target.value })} />
+            </div>
+          ))}
+        </div>
+        <button onClick={() => onSave(vals)} className="w-full rounded-xl py-2.5 text-sm font-semibold text-white" style={{ background: COLORS.blue600 }}>
+          Save news
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- Manage 'B' in the Zone phrases admin modal ---------- */
+function PhrasesManageModal({ phrases, onClose, onSave }) {
+  const [vals, setVals] = useState(() => {
+    const arr = [...phrases];
+    while (arr.length < PHRASE_SLOT_COUNT) arr.push({ phrase: "", attribution: "" });
+    return arr.slice(0, PHRASE_SLOT_COUNT).map(p =>
+      typeof p === "string" ? { phrase: p, attribution: "" } : { phrase: p?.phrase || "", attribution: p?.attribution || "" }
+    );
+  });
+  function update(i, patch) { const next = [...vals]; next[i] = { ...next[i], ...patch }; setVals(next); }
+  return (
+    <Modal onClose={onClose} width="max-w-lg">
+      <ModalHeader title="Manage 'B' in the Zone phrases" onClose={onClose} />
+      <div className="p-6 pt-4 pb-10">
+        <p className="text-sm mb-4" style={{ color: COLORS.inkSoft }}>
+          Add up to 7 phrases. Each shows large and bold, with an optional author, source, or scripture reference underneath in smaller text. They rotate every 15 seconds. Leave the phrase blank to skip a slot.
+        </p>
+        <div className="space-y-3 mb-5">
+          {vals.map((v, i) => (
+            <div key={i} className="rounded-xl p-3" style={{ background: COLORS.blue50 }}>
+              <input className={inputCls} style={{ ...inputStyle, background: "white", marginBottom: 8 }} placeholder={`Phrase ${i + 1}`} value={v.phrase} onChange={(e) => update(i, { phrase: e.target.value })} />
+              <input className={inputCls} style={{ ...inputStyle, background: "white" }} placeholder="Author, origin, or scripture (optional)" value={v.attribution} onChange={(e) => update(i, { attribution: e.target.value })} />
+            </div>
+          ))}
+        </div>
+        <button onClick={() => onSave(vals)} className="w-full rounded-xl py-2.5 text-sm font-semibold text-white" style={{ background: COLORS.blue600 }}>
+          Save phrases
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- Task list row ---------- */
+function TaskRow({ task, onClick, isAdmin, onMoveUp, onMoveDown, canMoveUp, canMoveDown }) {
+  const urg = getUrgency(task.urgency);
+  return (
+    <div
+      className="group flex items-start gap-3 rounded-xl p-3 cursor-pointer transition-colors hover:bg-[--hover]"
+      style={{ background: COLORS.blue50, borderLeft: `3px solid ${urg.color}` }}
+      onClick={() => onClick(task)}
+    >
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="h-2 w-2 rounded-full flex-shrink-0" style={{ background: urg.color }} />
+          <div className="font-medium text-sm" style={{ color: COLORS.ink }}>{task.title || "Untitled task"}</div>
+          {task.urgency && task.urgency !== "standard" && (
+            <span className="text-[10px] font-semibold uppercase tracking-wide rounded-full px-1.5 py-0.5" style={{ background: urg.soft, color: urg.color }}>
+              {urg.label}
+            </span>
+          )}
+        </div>
+        {task.description ? (
+          <div className="text-xs mt-0.5 line-clamp-2" style={{ color: COLORS.inkSoft }}>{task.description}</div>
+        ) : null}
+        {task.timeSensitive && task.deadlineIso ? (
+          <div className="mt-1.5"><CountdownChip deadlineIso={task.deadlineIso} /></div>
+        ) : null}
+      </div>
+      {isAdmin && (
+        <div className="flex flex-col gap-1 opacity-70">
+          <button disabled={!canMoveUp} onClick={(e) => { e.stopPropagation(); onMoveUp(task); }} className="rounded p-0.5 hover:bg-black/5 disabled:opacity-30">
+            <ArrowUp size={14} />
+          </button>
+          <button disabled={!canMoveDown} onClick={(e) => { e.stopPropagation(); onMoveDown(task); }} className="rounded p-0.5 hover:bg-black/5 disabled:opacity-30">
+            <ArrowDown size={14} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Day detail modal ---------- */
+function DayModal({ dateStr, tasks, isAdmin, onClose, onOpenTask, onAddTask, onReorder }) {
+  const sorted = [...tasks].sort((a, b) => a.order - b.order);
+  const label = new Date(dateStr + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  return (
+    <Modal onClose={onClose}>
+      <ModalHeader title={label} onClose={onClose} />
+      <div className="p-6 pt-4">
+        {sorted.length === 0 ? (
+          <div className="text-sm text-center py-8" style={{ color: COLORS.inkSoft }}>
+            No tasks scheduled for this day{isAdmin ? " yet." : "."}
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {sorted.map((t, i) => (
+              <TaskRow
+                key={t.id}
+                task={t}
+                isAdmin={isAdmin}
+                onClick={onOpenTask}
+                canMoveUp={i > 0}
+                canMoveDown={i < sorted.length - 1}
+                onMoveUp={(task) => onReorder(sorted, task, -1)}
+                onMoveDown={(task) => onReorder(sorted, task, 1)}
+              />
+            ))}
+          </div>
+        )}
+        {isAdmin && (
+          <button
+            onClick={() => onAddTask(dateStr)}
+            className="mt-4 w-full flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-medium border-2 border-dashed transition-colors hover:bg-blue-50"
+            style={{ borderColor: COLORS.blue400, color: COLORS.blue600 }}
+          >
+            <Plus size={16} /> Add task to this day
+          </button>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- Task detail (read-only, public) ---------- */
+function TaskDetailModal({ task, onClose, isAdmin, onEdit, onDelete }) {
+  return (
+    <Modal onClose={onClose}>
+      <ModalHeader title={task.title || "Untitled task"} onClose={onClose} />
+      <div className="p-6 pt-4 space-y-4">
+        <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold" style={{ background: getUrgency(task.urgency).soft, color: getUrgency(task.urgency).color }}>
+          <span className="h-2 w-2 rounded-full" style={{ background: getUrgency(task.urgency).color }} />
+          {getUrgency(task.urgency).label}
+        </span>
+        {task.timeSensitive && task.deadlineIso && (
+          <div>
+            <div className="text-xs uppercase tracking-wide font-semibold mb-2" style={{ color: COLORS.inkSoft }}>Time remaining</div>
+            <CountdownLarge deadlineIso={task.deadlineIso} />
+            <div className="text-xs mt-2" style={{ color: COLORS.inkSoft }}>
+              Deadline: {new Date(task.deadlineIso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })} ({TIMEZONES.find(z => z.id === task.timezone)?.label || task.timezone})
+            </div>
+          </div>
+        )}
+        {task.description && (
+          <div>
+            <div className="text-xs uppercase tracking-wide font-semibold mb-1" style={{ color: COLORS.inkSoft }}>Description</div>
+            <p className="text-sm whitespace-pre-wrap" style={{ color: COLORS.ink }}>{task.description}</p>
+          </div>
+        )}
+        {task.instructions && (
+          <div>
+            <div className="text-xs uppercase tracking-wide font-semibold mb-1" style={{ color: COLORS.inkSoft }}>Instructions</div>
+            <p className="text-sm whitespace-pre-wrap" style={{ color: COLORS.ink }}>{task.instructions}</p>
+          </div>
+        )}
+        {task.notes && (
+          <div>
+            <div className="text-xs uppercase tracking-wide font-semibold mb-1" style={{ color: COLORS.inkSoft }}>Notes</div>
+            <p className="text-sm whitespace-pre-wrap" style={{ color: COLORS.ink }}>{task.notes}</p>
+          </div>
+        )}
+        {task.links?.length > 0 && (
+          <div>
+            <div className="text-xs uppercase tracking-wide font-semibold mb-1.5" style={{ color: COLORS.inkSoft }}>Links & resources</div>
+            <div className="space-y-1.5">
+              {task.links.map((l, i) => (
+                <a key={i} href={l.url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-sm font-medium hover:underline" style={{ color: COLORS.blue600 }}>
+                  <LinkIcon size={13} /> {l.label || l.url}
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
+        {!task.description && !task.instructions && !task.notes && !task.links?.length && (
+          <p className="text-sm" style={{ color: COLORS.inkSoft }}>No additional details were provided for this task.</p>
+        )}
+        {isAdmin && (
+          <div className="flex gap-2 pt-2" style={{ borderTop: `1px solid ${COLORS.line}` }}>
+            <button onClick={() => onEdit(task)} className="mt-3 flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium" style={{ background: COLORS.blue50, color: COLORS.blue700 }}>
+              <Pencil size={14} /> Edit
+            </button>
+            <button onClick={() => onDelete(task)} className="mt-3 flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium" style={{ background: "#FBEAEA", color: "#9B3B3B" }}>
+              <Trash2 size={14} /> Delete
+            </button>
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- Task form (admin add/edit) ---------- */
+function TaskFormModal({ initial, onClose, onSave }) {
+  const [title, setTitle] = useState(initial.title || "");
+  const [date, setDate] = useState(initial.date);
+  const [description, setDescription] = useState(initial.description || "");
+  const [instructions, setInstructions] = useState(initial.instructions || "");
+  const [notes, setNotes] = useState(initial.notes || "");
+  const [urgency, setUrgency] = useState(initial.urgency || "standard");
+  const [timeSensitive, setTimeSensitive] = useState(!!initial.timeSensitive);
+  const [deadlineDate, setDeadlineDate] = useState(initial.deadlineDate || initial.date);
+  const [deadlineTime, setDeadlineTime] = useState(initial.deadlineTime || "17:00");
+  const [timezone, setTimezone] = useState(initial.timezone || "America/Chicago");
+  const [links, setLinks] = useState(initial.links?.length ? initial.links : []);
+
+  function addLink() { setLinks([...links, { label: "", url: "" }]); }
+  function updateLink(i, key, val) { const next = [...links]; next[i] = { ...next[i], [key]: val }; setLinks(next); }
+  function removeLink(i) { setLinks(links.filter((_, idx) => idx !== i)); }
+
+  function handleSave() {
+    if (!title.trim()) return;
+    const deadlineIso = timeSensitive ? zonedToUtc(deadlineDate, deadlineTime, timezone).toISOString() : null;
+    onSave({
+      ...initial,
+      title: title.trim(),
+      date,
+      description: description.trim(),
+      instructions: instructions.trim(),
+      notes: notes.trim(),
+      urgency,
+      timeSensitive,
+      deadlineDate: timeSensitive ? deadlineDate : null,
+      deadlineTime: timeSensitive ? deadlineTime : null,
+      timezone: timeSensitive ? timezone : initial.timezone,
+      deadlineIso,
+      links: links.filter(l => l.label.trim() || l.url.trim()),
+    });
+  }
+
+  return (
+    <Modal onClose={onClose} width="max-w-xl">
+      <ModalHeader title={initial.id ? "Edit task" : "Add task"} onClose={onClose} />
+      <div className="p-6 pt-4 pb-10">
+        <Field label="Title">
+          <input className={inputCls} style={inputStyle} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Submit cohort application" />
+        </Field>
+        <Field label="Date">
+          <input type="date" className={inputCls} style={inputStyle} value={date} min="2026-08-01" max="2028-12-31" onChange={(e) => setDate(e.target.value)} />
+        </Field>
+        <Field label="Description">
+          <textarea rows={2} className={inputCls} style={inputStyle} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What is this task?" />
+        </Field>
+        <Field label="Instructions">
+          <textarea rows={2} className={inputCls} style={inputStyle} value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="Step-by-step guidance" />
+        </Field>
+        <Field label="Notes">
+          <textarea rows={2} className={inputCls} style={inputStyle} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Anything else worth flagging" />
+        </Field>
+
+        <div className="mb-4">
+          <span className="block text-sm font-medium mb-1.5" style={{ color: COLORS.ink }}>Urgency level</span>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {URGENCY_LEVELS.map(u => (
+              <button
+                key={u.id}
+                type="button"
+                onClick={() => setUrgency(u.id)}
+                className="flex items-center justify-center gap-1.5 rounded-lg py-2 px-2 text-xs font-semibold border-2 transition-colors text-center"
+                style={urgency === u.id ? { borderColor: u.color, background: u.soft, color: u.color } : { borderColor: COLORS.line, color: COLORS.inkSoft, background: "white" }}
+              >
+                <span className="h-2 w-2 rounded-full flex-shrink-0" style={{ background: u.color }} />
+                {u.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 mb-4">
+          <input id="ts" type="checkbox" checked={timeSensitive} onChange={(e) => setTimeSensitive(e.target.checked)} className="h-4 w-4" />
+          <label htmlFor="ts" className="text-sm font-medium" style={{ color: COLORS.ink }}>This task is time-sensitive (show a countdown)</label>
+        </div>
+
+        {timeSensitive && (
+          <div className="grid grid-cols-2 gap-3 mb-4 rounded-xl p-3" style={{ background: COLORS.blue50 }}>
+            <Field label="Deadline date">
+              <input type="date" className={inputCls} style={inputStyle} value={deadlineDate} onChange={(e) => setDeadlineDate(e.target.value)} />
+            </Field>
+            <Field label="Deadline time">
+              <input type="time" className={inputCls} style={inputStyle} value={deadlineTime} onChange={(e) => setDeadlineTime(e.target.value)} />
+            </Field>
+            <div className="col-span-2">
+              <Field label="Timezone">
+                <select className={inputCls} style={inputStyle} value={timezone} onChange={(e) => setTimezone(e.target.value)}>
+                  {TIMEZONES.map(z => <option key={z.id} value={z.id}>{z.label}</option>)}
+                </select>
+              </Field>
+            </div>
+          </div>
+        )}
+
+        <div className="mb-2 flex items-center justify-between">
+          <span className="block text-sm font-medium" style={{ color: COLORS.ink }}>Links & resources</span>
+          <button onClick={addLink} className="text-xs font-medium flex items-center gap-1" style={{ color: COLORS.blue600 }}><Plus size={13} /> Add link</button>
+        </div>
+        <div className="space-y-2 mb-5">
+          {links.map((l, i) => (
+            <div key={i} className="flex gap-2">
+              <input className={inputCls} style={inputStyle} placeholder="Label" value={l.label} onChange={(e) => updateLink(i, "label", e.target.value)} />
+              <input className={inputCls} style={inputStyle} placeholder="https://..." value={l.url} onChange={(e) => updateLink(i, "url", e.target.value)} />
+              <button onClick={() => removeLink(i)} className="rounded-lg px-2 hover:bg-black/5"><X size={15} style={{ color: COLORS.inkSoft }} /></button>
+            </div>
+          ))}
+        </div>
+
+        <button onClick={handleSave} disabled={!title.trim()} className="w-full rounded-xl py-2.5 text-sm font-semibold text-white disabled:opacity-40" style={{ background: COLORS.blue600 }}>
+          Save task
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- Passcode modal ---------- */
+function PasscodeModal({ onClose, onSuccess }) {
+  const [val, setVal] = useState("");
+  const [err, setErr] = useState(false);
+  function submit() {
+    if (val === ADMIN_PASSCODE) onSuccess();
+    else { setErr(true); setVal(""); }
+  }
+  return (
+    <Modal onClose={onClose} width="max-w-sm">
+      <ModalHeader title="Admin access" onClose={onClose} />
+      <div className="p-6 pt-4">
+        <div className="flex items-center gap-2 mb-3" style={{ color: COLORS.inkSoft }}>
+          <Lock size={15} /> <span className="text-sm">Enter the admin passcode to manage tasks.</span>
+        </div>
+        <input
+          type="password" autoFocus className={inputCls} style={inputStyle} value={val}
+          onChange={(e) => { setVal(e.target.value); setErr(false); }}
+          onKeyDown={(e) => e.key === "Enter" && submit()}
+          placeholder="Passcode"
+        />
+        {err && <div className="text-xs mt-1.5" style={{ color: "#9B3B3B" }}>Incorrect passcode.</div>}
+        <button onClick={submit} className="w-full mt-4 rounded-xl py-2.5 text-sm font-semibold text-white" style={{ background: COLORS.blue600 }}>
+          Unlock admin
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- Main app ---------- */
+export default function BeBoundless() {
+  const [tasks, setTasks] = useState([]);
+  const [headerImages, setHeaderImages] = useState(() => Array(HEADER_SLOT_COUNT).fill(""));
+  const [newsItems, setNewsItems] = useState(() => Array(NEWS_SLOT_COUNT).fill(null).map(() => ({ photo: "", heading: "", description: "" })));
+  const [phrases, setPhrases] = useState(() => Array(PHRASE_SLOT_COUNT).fill(null).map(() => ({ phrase: "", attribution: "" })));
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [showPasscode, setShowPasscode] = useState(false);
+  const [showHeaderModal, setShowHeaderModal] = useState(false);
+  const [showNewsModal, setShowNewsModal] = useState(false);
+  const [showPhrasesModal, setShowPhrasesModal] = useState(false);
+
+  const [monthPos, setMonthPos] = useState(0);
+  const [dayModal, setDayModal] = useState(null);
+  const [taskDetail, setTaskDetail] = useState(null);
+  const [taskForm, setTaskForm] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(null);
+
+  const saveTimer = useRef(null);
+
+  // Real-time sync: each key updates the moment any admin, anywhere, saves a change.
+  useEffect(() => {
+    let pending = 4;
+    const markLoaded = () => { pending -= 1; if (pending <= 0) setLoading(false); };
+    const onErr = () => { setError("Couldn't connect to the database. Check your Firebase setup and connection."); setLoading(false); };
+
+    const unsubTasks = storageListen(STORAGE_KEY, (value) => {
+      setTasks(Array.isArray(value) ? value : []);
+      markLoaded();
+    }, onErr);
+
+    const unsubImages = storageListen(HEADER_IMAGES_KEY, (value) => {
+      const arr = Array.isArray(value) ? value : [];
+      while (arr.length < HEADER_SLOT_COUNT) arr.push("");
+      setHeaderImages(arr.slice(0, HEADER_SLOT_COUNT));
+      markLoaded();
+    }, onErr);
+
+    const unsubNews = storageListen(NEWS_KEY, (value) => {
+      const arr = Array.isArray(value) ? value : [];
+      while (arr.length < NEWS_SLOT_COUNT) arr.push({ photo: "", heading: "", description: "" });
+      setNewsItems(arr.slice(0, NEWS_SLOT_COUNT).map(it => ({
+        photo: it?.photo || "",
+        heading: it?.heading || it?.text || "",
+        description: it?.description || "",
+      })));
+      markLoaded();
+    }, onErr);
+
+    const unsubPhrases = storageListen(PHRASES_KEY, (value) => {
+      const arr = Array.isArray(value) ? value : [];
+      while (arr.length < PHRASE_SLOT_COUNT) arr.push({ phrase: "", attribution: "" });
+      setPhrases(arr.slice(0, PHRASE_SLOT_COUNT).map(p =>
+        typeof p === "string" ? { phrase: p, attribution: "" } : { phrase: p?.phrase || "", attribution: p?.attribution || "" }
+      ));
+      markLoaded();
+    }, onErr);
+
+    return () => { unsubTasks(); unsubImages(); unsubNews(); unsubPhrases(); };
+  }, []);
+
+  const persist = useCallback((next) => {
+    setTasks(next);
+    setSaving(true);
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(async () => {
+      try {
+        await storageSet(STORAGE_KEY, next);
+      } catch (e) {
+        setError("Couldn't save changes. Please try again.");
+      } finally {
+        setSaving(false);
+      }
+    }, 250);
+  }, []);
+
+  const saveHeaderImages = useCallback(async (vals) => {
+    setHeaderImages(vals);
+    setShowHeaderModal(false);
+    setSaving(true);
+    try {
+      await storageSet(HEADER_IMAGES_KEY, vals);
+    } catch (e) {
+      setError("Couldn't save header photos. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }, []);
+
+  const saveNews = useCallback(async (vals) => {
+    setNewsItems(vals);
+    setShowNewsModal(false);
+    setSaving(true);
+    try {
+      await storageSet(NEWS_KEY, vals);
+    } catch (e) {
+      setError("Couldn't save news. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }, []);
+
+  const savePhrases = useCallback(async (vals) => {
+    setPhrases(vals);
+    setShowPhrasesModal(false);
+    setSaving(true);
+    try {
+      await storageSet(PHRASES_KEY, vals);
+    } catch (e) {
+      setError("Couldn't save phrases. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }, []);
+
+  const tasksByDate = useMemo(() => {
+    const map = {};
+    for (const t of tasks) {
+      if (!map[t.date]) map[t.date] = [];
+      map[t.date].push(t);
+    }
+    return map;
+  }, [tasks]);
+
+  const current = FLAT_MONTHS[monthPos];
+  const weeks = useMemo(() => buildMonthGrid(current.year, current.m), [current]);
+  const today = todayKey();
+  const monthsForYear = useMemo(() => FLAT_MONTHS.filter(f => f.year === current.year), [current.year]);
+
+  function openDay(dateStr) { setDayModal(dateStr); }
+  function openTask(task) { setDayModal(null); setTaskDetail(task); }
+  function closeAll() { setDayModal(null); setTaskDetail(null); setTaskForm(null); setConfirmDelete(null); }
+
+  function handleAddTask(dateStr) {
+    setDayModal(null);
+    setTaskForm({ initial: { id: null, date: dateStr, links: [] } });
+  }
+  function handleEditTask(task) {
+    setTaskDetail(null);
+    setTaskForm({ initial: task });
+  }
+  function handleSaveTask(taskData) {
+    let next;
+    if (taskData.id) {
+      next = tasks.map(t => t.id === taskData.id ? taskData : t);
+    } else {
+      const dayCount = (tasksByDate[taskData.date] || []).length;
+      next = [...tasks, { ...taskData, id: uid(), order: dayCount }];
+    }
+    persist(next);
+    setTaskForm(null);
+  }
+  function handleDeleteConfirmed(task) {
+    persist(tasks.filter(t => t.id !== task.id));
+    setConfirmDelete(null);
+    setTaskDetail(null);
+  }
+  function handleReorder(sortedDayTasks, task, direction) {
+    const idx = sortedDayTasks.findIndex(t => t.id === task.id);
+    const swapIdx = idx + direction;
+    if (swapIdx < 0 || swapIdx >= sortedDayTasks.length) return;
+    const a = sortedDayTasks[idx], b = sortedDayTasks[swapIdx];
+    const next = tasks.map(t => {
+      if (t.id === a.id) return { ...t, order: b.order };
+      if (t.id === b.id) return { ...t, order: a.order };
+      return t;
+    });
+    persist(next);
+  }
+
+  function jumpToYear(y) {
+    const firstIdx = FLAT_MONTHS.findIndex(f => f.year === y);
+    setMonthPos(firstIdx);
+  }
+
+  const dayModalTasks = dayModal ? (tasksByDate[dayModal] || []) : [];
+
+  return (
+    <div className="min-h-screen w-full" style={{ background: COLORS.bg, fontFamily: "Inter, system-ui, sans-serif" }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700;800&family=Playfair+Display:ital,wght@1,700;1,800&display=swap');
+        .tabular-nums { font-variant-numeric: tabular-nums; }
+        .line-clamp-2 { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+        .ticker-track { width: max-content; animation: ticker-scroll 26s linear infinite; }
+        @keyframes ticker-scroll { from { transform: translateX(0); } to { transform: translateX(-33.333%); } }
+        @media (prefers-reduced-motion: reduce) { .ticker-track { animation: none; } }
+        .modal-scroll { max-height: 85vh; }
+        @supports (height: 100dvh) { .modal-scroll { max-height: 85dvh; } }
+      `}</style>
+
+      {/* Utility bar */}
+      <div className="sticky top-0 z-30 backdrop-blur px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3" style={{ background: "rgba(245,249,253,0.92)", borderBottom: `1px solid ${COLORS.line}` }}>
+        <GraceCityLogo height={28} />
+        <div className="flex items-center gap-2">
+          {saving && <LoaderCircle size={16} className="animate-spin" style={{ color: COLORS.blue400 }} />}
+          {isAdmin ? (
+            <div className="flex items-center gap-2">
+              <span className="hidden sm:inline-flex items-center gap-1 text-xs font-medium rounded-full px-2.5 py-1" style={{ background: "#E4F4EA", color: "#2A7A4C" }}>
+                <ShieldCheck size={13} /> Admin mode
+              </span>
+              <button onClick={() => setIsAdmin(false)} className="text-xs font-medium rounded-full px-3 py-1.5 border" style={{ borderColor: COLORS.line, color: COLORS.inkSoft }}>
+                Exit admin
+              </button>
+            </div>
+          ) : (
+            <button onClick={() => setShowPasscode(true)} className="flex items-center gap-1.5 text-xs font-medium rounded-full px-3 py-1.5 border transition-colors hover:bg-white" style={{ borderColor: COLORS.line, color: COLORS.blue700 }}>
+              <Lock size={13} /> Admin
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Rotating photo header */}
+      <HeaderCarousel images={headerImages} isAdmin={isAdmin} onManage={() => setShowHeaderModal(true)} />
+
+      {/* Ticker */}
+      <Ticker />
+
+      <main className="px-4 sm:px-6 py-6 max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
+        <div className="min-w-0">
+        {!isAdmin && (
+          <div className="flex items-center gap-1.5 text-xs font-medium mb-4" style={{ color: COLORS.inkSoft }}>
+            <Eye size={13} /> Viewing shared calendar — read only
+          </div>
+        )}
+
+        {/* Year tabs */}
+        <div className="flex gap-1.5 mb-3">
+          {YEARS.map(y => (
+            <button key={y} onClick={() => jumpToYear(y)}
+              className="px-3 py-1 rounded-full text-xs font-semibold"
+              style={y === current.year ? { background: COLORS.blue700, color: "white" } : { background: COLORS.surface, color: COLORS.inkSoft, border: `1px solid ${COLORS.line}` }}>
+              {y}
+            </button>
+          ))}
+        </div>
+
+        {/* Month tabs */}
+        <div className="flex items-center justify-between mb-2 gap-2">
+          <button onClick={() => setMonthPos(i => Math.max(0, i - 1))} disabled={monthPos === 0}
+            className="rounded-full p-2 disabled:opacity-30 flex-shrink-0" style={{ background: COLORS.surface, border: `1px solid ${COLORS.line}` }}>
+            <ChevronLeft size={16} style={{ color: COLORS.blue700 }} />
+          </button>
+          <div className="flex gap-1 overflow-x-auto">
+            {monthsForYear.map((f) => {
+              const flatIdx = FLAT_MONTHS.findIndex(x => x.year === f.year && x.m === f.m);
+              const active = flatIdx === monthPos;
+              return (
+                <button key={`${f.year}-${f.m}`} onClick={() => setMonthPos(flatIdx)}
+                  className="px-3 sm:px-4 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap transition-colors flex-shrink-0"
+                  style={active ? { background: COLORS.blue600, color: "white" } : { background: COLORS.surface, color: COLORS.inkSoft, border: `1px solid ${COLORS.line}` }}>
+                  <span className="sm:hidden">{MONTH_SHORTS[f.m]}</span><span className="hidden sm:inline">{MONTH_NAMES[f.m]}</span>
+                </button>
+              );
+            })}
+          </div>
+          <button onClick={() => setMonthPos(i => Math.min(FLAT_MONTHS.length - 1, i + 1))} disabled={monthPos === FLAT_MONTHS.length - 1}
+            className="rounded-full p-2 disabled:opacity-30 flex-shrink-0" style={{ background: COLORS.surface, border: `1px solid ${COLORS.line}` }}>
+            <ChevronRight size={16} style={{ color: COLORS.blue700 }} />
+          </button>
+        </div>
+
+        {/* horizon signature line */}
+        <div className="relative h-1.5 rounded-full mb-5 overflow-hidden" style={{ background: COLORS.blue100 }}>
+          <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${((monthPos + 1) / FLAT_MONTHS.length) * 100}%`, background: `linear-gradient(90deg, ${COLORS.blue400}, ${COLORS.amber})` }} />
+        </div>
+
+        <h2 className="text-xl font-bold mb-4" style={{ color: COLORS.ink, fontFamily: "Sora, sans-serif" }}>{MONTH_NAMES[current.m]} {current.year}</h2>
+
+        {loading ? (
+          <div className="flex items-center justify-center py-24 gap-2" style={{ color: COLORS.inkSoft }}>
+            <LoaderCircle size={18} className="animate-spin" /> Loading calendar…
+          </div>
+        ) : error ? (
+          <div className="rounded-xl p-6 text-center" style={{ background: "#FBEAEA", color: "#9B3B3B" }}>
+            <p className="mb-3">{error}</p>
+            <button onClick={() => window.location.reload()} className="rounded-lg px-4 py-2 text-sm font-semibold text-white" style={{ background: "#9B3B3B" }}>
+              Retry
+            </button>
+          </div>
+        ) : (
+          <div className="rounded-2xl overflow-hidden" style={{ background: COLORS.surface, border: `1px solid ${COLORS.line}` }}>
+            <div className="grid grid-cols-7" style={{ background: COLORS.blue50 }}>
+              {WEEKDAYS.map(w => (
+                <div key={w} className="py-2 text-center text-xs font-semibold" style={{ color: COLORS.blue700 }}>{w}</div>
+              ))}
+            </div>
+            <div className="grid grid-cols-7">
+              {weeks.flat().map((d, idx) => {
+                if (d === null) return <div key={idx} className="border-b border-r" style={{ borderColor: COLORS.line, minHeight: 92 }} />;
+                const dStr = dateKey(current.year, current.m, d);
+                const dayTasks = (tasksByDate[dStr] || []).sort((a, b) => a.order - b.order);
+                const isToday = dStr === today;
+                const dotCap = 5;
+                const shownDots = dayTasks.slice(0, dotCap);
+                const dotOverflow = dayTasks.length - shownDots.length;
+                return (
+                  <button
+                    key={idx}
+                    onClick={() => openDay(dStr)}
+                    className="text-left border-b border-r p-1.5 sm:p-2 flex flex-col gap-1 transition-colors hover:bg-blue-50/60"
+                    style={{ borderColor: COLORS.line, minHeight: 92, background: isToday ? COLORS.blue50 : "transparent" }}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-semibold rounded-full h-5 w-5 flex items-center justify-center flex-shrink-0"
+                        style={isToday ? { background: COLORS.blue600, color: "white" } : { color: COLORS.inkSoft }}>
+                        {d}
+                      </span>
+                      {dayTasks.length > 0 && (
+                        <div className="flex items-center gap-0.5 flex-wrap justify-end" aria-label={`${dayTasks.length} task${dayTasks.length === 1 ? "" : "s"}`}>
+                          {shownDots.map(t => (
+                            <span key={t.id} className="h-1.5 w-1.5 rounded-full flex-shrink-0" style={{ background: getUrgency(t.urgency).color }} />
+                          ))}
+                          {dotOverflow > 0 && (
+                            <span className="text-[9px] font-semibold leading-none" style={{ color: COLORS.inkSoft }}>+{dotOverflow}</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex-1 space-y-0.5 overflow-hidden">
+                      {dayTasks.slice(0, 2).map(t => (
+                        <div key={t.id} className="text-[10px] sm:text-[11px] leading-tight truncate flex items-center gap-1" style={{ color: COLORS.ink }}>
+                          <span className="h-1 w-1 rounded-full flex-shrink-0" style={{ background: getUrgency(t.urgency).color }} />
+                          {t.title || "Untitled"}
+                        </div>
+                      ))}
+                      {dayTasks.length > 2 && (
+                        <div className="text-[10px] font-medium" style={{ color: COLORS.blue600 }}>+{dayTasks.length - 2} more</div>
+                      )}
+                      {isAdmin && dayTasks.length === 0 && (
+                        <div className="text-[10px] font-medium" style={{ color: COLORS.blue400 }}>+ Add</div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="mt-6 text-xs flex items-center gap-1.5" style={{ color: COLORS.inkSoft }}>
+          <CalendarDays size={13} /> {tasks.length} task{tasks.length === 1 ? "" : "s"} scheduled Aug 2026 – Dec 2028 · updates instantly for everyone with this link
+        </div>
+        </div>
+
+        <aside className="flex flex-col gap-4 md:sticky md:top-20">
+          <NewsCard items={newsItems} isAdmin={isAdmin} onManage={() => setShowNewsModal(true)} />
+          <PhraseCard phrases={phrases} isAdmin={isAdmin} onManage={() => setShowPhrasesModal(true)} />
+        </aside>
+      </main>
+
+      {/* Footer scripture */}
+      <footer className="px-4 sm:px-6 py-10 text-center" style={{ borderTop: `1px solid ${COLORS.line}` }}>
+        <div className="max-w-xl mx-auto">
+          <div className="text-sm sm:text-base italic leading-relaxed" style={{ color: COLORS.blue700, fontFamily: "Sora, sans-serif" }}>
+            &ldquo;{DANIEL_VERSE}&rdquo;
+          </div>
+          <div className="mt-2 text-xs font-semibold tracking-widest uppercase" style={{ color: COLORS.inkSoft }}>Daniel 11:32</div>
+        </div>
+      </footer>
+
+      {/* Modals */}
+      {dayModal && (
+        <DayModal
+          dateStr={dayModal}
+          tasks={dayModalTasks}
+          isAdmin={isAdmin}
+          onClose={closeAll}
+          onOpenTask={openTask}
+          onAddTask={handleAddTask}
+          onReorder={handleReorder}
+        />
+      )}
+      {taskDetail && (
+        <TaskDetailModal
+          task={taskDetail}
+          isAdmin={isAdmin}
+          onClose={closeAll}
+          onEdit={handleEditTask}
+          onDelete={(t) => setConfirmDelete(t)}
+        />
+      )}
+      {taskForm && (
+        <TaskFormModal
+          initial={taskForm.initial}
+          onClose={closeAll}
+          onSave={handleSaveTask}
+        />
+      )}
+      {confirmDelete && (
+        <Modal onClose={() => setConfirmDelete(null)} width="max-w-sm">
+          <ModalHeader title="Delete task?" onClose={() => setConfirmDelete(null)} />
+          <div className="p-6 pt-4">
+            <p className="text-sm mb-4" style={{ color: COLORS.ink }}>
+              This will permanently remove "{confirmDelete.title}" from the calendar for everyone.
+            </p>
+            <div className="flex gap-2">
+              <button onClick={() => setConfirmDelete(null)} className="flex-1 rounded-lg py-2 text-sm font-medium border" style={{ borderColor: COLORS.line, color: COLORS.inkSoft }}>Cancel</button>
+              <button onClick={() => handleDeleteConfirmed(confirmDelete)} className="flex-1 rounded-lg py-2 text-sm font-semibold text-white" style={{ background: "#C24545" }}>Delete</button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {showPasscode && (
+        <PasscodeModal onClose={() => setShowPasscode(false)} onSuccess={() => { setIsAdmin(true); setShowPasscode(false); }} />
+      )}
+      {showHeaderModal && (
+        <HeaderImagesModal images={headerImages} onClose={() => setShowHeaderModal(false)} onSave={saveHeaderImages} />
+      )}
+      {showNewsModal && (
+        <NewsManageModal items={newsItems} onClose={() => setShowNewsModal(false)} onSave={saveNews} />
+      )}
+      {showPhrasesModal && (
+        <PhrasesManageModal phrases={phrases} onClose={() => setShowPhrasesModal(false)} onSave={savePhrases} />
+      )}
+    </div>
+  );
+}

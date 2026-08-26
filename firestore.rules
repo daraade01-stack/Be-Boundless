@@ -1,0 +1,15 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Anyone with the site link can read the calendar (it's meant to be public).
+    // Anyone can also write -- there's no real server-side admin check here,
+    // since the app's "admin passcode" only gates the UI, not the database itself.
+    // This is fine for a low-stakes community calendar, but know that a technically
+    // determined person could write to this collection directly via the Firebase API,
+    // bypassing the passcode entirely. Scoped narrowly to this one collection so the
+    // rest of your Firebase project (if you ever add to it) stays locked down.
+    match /be-boundless-data/{document=**} {
+      allow read, write: if true;
+    }
+  }
+}
