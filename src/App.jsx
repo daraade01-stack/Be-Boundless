@@ -47,6 +47,12 @@ const PHRASES_KEY = "be-boundless-phrases-v1";
 const PHRASE_SLOT_COUNT = 7;
 const PHRASE_ROTATE_MS = 15000;
 
+// Firestore caps each document at 1MB. Photos are stored one-per-document
+// instead of bundled into a single array, so no single save can hit that
+// ceiling regardless of how many slots are filled.
+const headerSlotKey = (i) => `${HEADER_IMAGES_KEY}-slot-${i}`;
+const newsSlotKey = (i) => `${NEWS_KEY}-slot-${i}`;
+
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const MONTH_SHORTS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -85,7 +91,8 @@ function todayKey() {
 }
 function uid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
 
-function fileToCompressedDataUrl(file, maxDim = 1400, quality = 0.78) {
+function fileToCompressedDataUrl(file, maxDim = 1100, quality = 0.72) {
+  const MAX_BYTES = 900000; // stay safely under Firestore's 1MB-per-document cap
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Couldn't read that file."));
@@ -102,7 +109,22 @@ function fileToCompressedDataUrl(file, maxDim = 1400, quality = 0.78) {
         canvas.width = width; canvas.height = height;
         const ctx = canvas.getContext("2d");
         ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL("image/jpeg", quality));
+
+        // If it's still too big after the initial pass, keep stepping the
+        // quality down rather than failing outright on the first try.
+        let q = quality;
+        let dataUrl = canvas.toDataURL("image/jpeg", q);
+        let attempts = 0;
+        while (dataUrl.length > MAX_BYTES && attempts < 4) {
+          q = Math.max(0.35, q - 0.15);
+          dataUrl = canvas.toDataURL("image/jpeg", q);
+          attempts += 1;
+        }
+        if (dataUrl.length > MAX_BYTES) {
+          reject(new Error("This photo is too large even after compressing. Try a simpler photo or crop it smaller first."));
+          return;
+        }
+        resolve(dataUrl);
       };
       img.src = reader.result;
     };
@@ -781,7 +803,7 @@ function TaskFormModal({ initial, onClose, onSave }) {
       timeSensitive,
       deadlineDate: timeSensitive ? deadlineDate : null,
       deadlineTime: timeSensitive ? deadlineTime : null,
-      timezone: timeSensitive ? timezone : initial.timezone,
+      timezone: timeSensitive ? timezone : (initial.timezone || null),
       deadlineIso,
       links: links.filter(l => l.label.trim() || l.url.trim()),
     });
@@ -926,7 +948,7 @@ export default function BeBoundless() {
 
   // Real-time sync: each key updates the moment any admin, anywhere, saves a change.
   useEffect(() => {
-    let pending = 4;
+    let pending = 2 + HEADER_SLOT_COUNT + NEWS_SLOT_COUNT;
     const markLoaded = () => { pending -= 1; if (pending <= 0) setLoading(false); };
     const onErr = () => { setError("Couldn't connect to the database. Check your Firebase setup and connection."); setLoading(false); };
 
@@ -935,23 +957,31 @@ export default function BeBoundless() {
       markLoaded();
     }, onErr);
 
-    const unsubImages = storageListen(HEADER_IMAGES_KEY, (value) => {
-      const arr = Array.isArray(value) ? value : [];
-      while (arr.length < HEADER_SLOT_COUNT) arr.push("");
-      setHeaderImages(arr.slice(0, HEADER_SLOT_COUNT));
-      markLoaded();
-    }, onErr);
+    const unsubImages = Array.from({ length: HEADER_SLOT_COUNT }, (_, i) =>
+      storageListen(headerSlotKey(i), (value) => {
+        setHeaderImages(prev => {
+          const next = [...prev];
+          next[i] = typeof value === "string" ? value : "";
+          return next;
+        });
+        markLoaded();
+      }, onErr)
+    );
 
-    const unsubNews = storageListen(NEWS_KEY, (value) => {
-      const arr = Array.isArray(value) ? value : [];
-      while (arr.length < NEWS_SLOT_COUNT) arr.push({ photo: "", heading: "", description: "" });
-      setNewsItems(arr.slice(0, NEWS_SLOT_COUNT).map(it => ({
-        photo: it?.photo || "",
-        heading: it?.heading || it?.text || "",
-        description: it?.description || "",
-      })));
-      markLoaded();
-    }, onErr);
+    const unsubNews = Array.from({ length: NEWS_SLOT_COUNT }, (_, i) =>
+      storageListen(newsSlotKey(i), (value) => {
+        setNewsItems(prev => {
+          const next = [...prev];
+          next[i] = {
+            photo: value?.photo || "",
+            heading: value?.heading || value?.text || "",
+            description: value?.description || "",
+          };
+          return next;
+        });
+        markLoaded();
+      }, onErr)
+    );
 
     const unsubPhrases = storageListen(PHRASES_KEY, (value) => {
       const arr = Array.isArray(value) ? value : [];
@@ -962,7 +992,12 @@ export default function BeBoundless() {
       markLoaded();
     }, onErr);
 
-    return () => { unsubTasks(); unsubImages(); unsubNews(); unsubPhrases(); };
+    return () => {
+      unsubTasks();
+      unsubImages.forEach(fn => fn());
+      unsubNews.forEach(fn => fn());
+      unsubPhrases();
+    };
   }, []);
 
   const persist = useCallback((next) => {
@@ -985,9 +1020,12 @@ export default function BeBoundless() {
     setShowHeaderModal(false);
     setSaving(true);
     try {
-      await storageSet(HEADER_IMAGES_KEY, vals);
+      // One document per photo -- a single large or malformed photo can't
+      // block the other six from saving, and no combined save can exceed
+      // Firestore's 1MB-per-document limit.
+      await Promise.all(vals.map((v, i) => storageSet(headerSlotKey(i), v)));
     } catch (e) {
-      setError("Couldn't save header photos. Please try again.");
+      setError("Couldn't save one or more header photos. Try a smaller image or fewer photos at once.");
     } finally {
       setSaving(false);
     }
@@ -998,9 +1036,9 @@ export default function BeBoundless() {
     setShowNewsModal(false);
     setSaving(true);
     try {
-      await storageSet(NEWS_KEY, vals);
+      await Promise.all(vals.map((v, i) => storageSet(newsSlotKey(i), v)));
     } catch (e) {
-      setError("Couldn't save news. Please try again.");
+      setError("Couldn't save one or more news items. Try a smaller image.");
     } finally {
       setSaving(false);
     }

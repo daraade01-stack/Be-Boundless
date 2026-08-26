@@ -6,6 +6,22 @@ import { doc, getDoc, setDoc, onSnapshot } from "firebase/firestore";
 
 const COLLECTION = "be-boundless-data";
 
+// Firestore rejects any field set to `undefined` outright (unlike JSON, which
+// just silently drops it). The app occasionally produces `undefined` in a
+// field it isn't using yet (e.g. a task with no timezone set). Rather than
+// hunting down every place that could happen, every write is sanitized here
+// so it can never reach Firestore and fail a save.
+function stripUndefined(value) {
+  if (value === undefined) return null;
+  if (Array.isArray(value)) return value.map(stripUndefined);
+  if (value && typeof value === "object" && !(value instanceof Date)) {
+    const out = {};
+    for (const k in value) out[k] = stripUndefined(value[k]);
+    return out;
+  }
+  return value;
+}
+
 export async function storageGet(key) {
   const ref = doc(db, COLLECTION, key);
   const snap = await getDoc(ref);
@@ -15,7 +31,7 @@ export async function storageGet(key) {
 
 export async function storageSet(key, value) {
   const ref = doc(db, COLLECTION, key);
-  await setDoc(ref, { value, updatedAt: Date.now() });
+  await setDoc(ref, { value: stripUndefined(value), updatedAt: Date.now() });
   return { key, value };
 }
 
