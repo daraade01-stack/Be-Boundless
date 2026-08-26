@@ -287,7 +287,7 @@ function HeaderCarousel({ images, isAdmin, onManage }) {
   const currentUrl = activeImages[idx];
 
   return (
-    <div className="relative w-full overflow-hidden" style={{ height: "min(38vw, 260px)", minHeight: 150, background: `linear-gradient(135deg, ${COLORS.blue600}, ${COLORS.blue400})` }}>
+    <div className="relative w-full overflow-hidden" style={{ height: "min(44vw, 320px)", minHeight: 190, background: `linear-gradient(135deg, ${COLORS.blue600}, ${COLORS.blue400})` }}>
       {currentUrl && (
         <img
           src={currentUrl}
